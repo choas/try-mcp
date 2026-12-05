@@ -9,8 +9,8 @@ propcache==0.3.2
 typing-extensions==4.14.1
 yarl==1.20.1
 mcp>=1.0.0
-fastapi
-uvicorn[standard]
+fastapi==0.163.2
+uvicorn[standard]==0.54.0
 pytest
 pytest-asyncio
 httpx
