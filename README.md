@@ -89,6 +89,7 @@ This starts an HTTP server on `http://localhost:8003` with the following endpoin
 - `/services` - List all available services
 - `/services/{service_name}` - Get information about a specific service
 - `/health` - Health check endpoint
+- `/.well-known/agent-card.json` - A2A Agent Card
 - `/` - Landing page with service information
 
 ## Service Architecture
@@ -345,6 +346,16 @@ Supported methods:
 
 The protocol handling lives in `mcp_protocol.py`, the tests in `tests/integration/test_mcp_v2.py`.
 
+## A2A Agent Card
+
+`GET /.well-known/agent-card.json` returns an [A2A](https://a2a-protocol.org/latest/specification/) Agent Card (protocol 1.0.0). The platform does not speak A2A; the card only describes it:
+
+- `supportedInterfaces`: the `/mcp` endpoint, once per MCP revision (`2026-07-28` first, then `2025-06-18`). `protocolBinding` is the MCP specification URL, a custom binding in A2A terms.
+- `skills`: one skill per tool of an active service. The skill `id` is the tool name on `/mcp` (e.g. `weather_get_weather_forecast`).
+- URLs in the card come from the request. Behind a proxy, set `MCP_PUBLIC_URL` (or `server.public_url` in `config.json`), e.g. `https://try-mcp.dev`.
+
+The card is built in `a2a_card.py`, the tests are in `tests/integration/test_a2a_agent_card.py`.
+
 ## Server Catalog Page
 
 `static/index.html` (served at `/`) is a static catalog of MCP servers with a configuration builder for Claude Code, Claude Desktop, Codex, Antigravity, VS Code and the MCP Inspector. Values typed into the page stay in the browser. The example services page moved to `/examples/`.
@@ -465,6 +476,7 @@ The platform can be configured using a JSON configuration file or environment va
 - `MCP_CONFIG`: Path to configuration file (default: `config.json`)
 - `MCP_LOG_LEVEL`: Logging level (default: `info`)
 - `MCP_PORT`: Server port (default: `8003`)
+- `MCP_PUBLIC_URL`: Public URL used in the A2A Agent Card (default: taken from the request)
 - `MCP_SERVICE_<NAME>_ENABLED`: Enable/disable specific services (e.g., `MCP_SERVICE_WEATHER_ENABLED=true`)
 
 ## Claude Desktop Configuration

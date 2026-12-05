@@ -19,6 +19,7 @@ from service_router import ServiceRouter
 from service_registry import ServiceRegistry
 from utils.error_formatter import ErrorFormatter, ErrorCode, ErrorHandler
 from utils.config_manager import ConfigManager
+import a2a_card
 import mcp_protocol
 
 # Load configuration
@@ -797,6 +798,12 @@ async def sitemap():
 async def favicon():
     """Serve favicon.ico file."""
     return FileResponse("static/favicon/favicon.ico")
+
+@app.get(a2a_card.CARD_PATH)
+async def agent_card(request: Request):
+    """A2A Agent Card that describes the platform and its MCP tools."""
+    base_url = mcp_server.config.get('server', 'public_url') or str(request.base_url)
+    return a2a_card.build_agent_card(base_url, mcp_server.all_services(), version="1.0.0")
 
 @app.get("/api")
 async def api_info():
