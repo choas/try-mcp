@@ -41,8 +41,13 @@ def test_card_has_required_fields(client):
             assert skill[field], field
 
 
-def test_interfaces_point_at_mcp(client):
+def test_a2a_interface_comes_first(client):
     interfaces = get_card(client)["supportedInterfaces"]
+    assert interfaces[0] == {"url": "http://testserver/a2a", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}
+
+
+def test_mcp_interfaces_follow(client):
+    interfaces = get_card(client)["supportedInterfaces"][1:]
     assert [i["protocolVersion"] for i in interfaces] == ["2026-07-28", "2025-06-18"]
     for interface in interfaces:
         assert interface["url"] == "http://testserver/mcp"
@@ -76,7 +81,8 @@ def test_inactive_service_is_left_out(client):
 def test_public_url_from_config(client, monkeypatch):
     monkeypatch.setitem(mcp_server.config._config["server"], "public_url", "https://try-mcp.dev/")
     card = get_card(client)
-    assert card["supportedInterfaces"][0]["url"] == "https://try-mcp.dev/mcp"
+    assert card["supportedInterfaces"][0]["url"] == "https://try-mcp.dev/a2a"
+    assert card["supportedInterfaces"][1]["url"] == "https://try-mcp.dev/mcp"
     assert card["documentationUrl"] == "https://try-mcp.dev/examples/"
 
 

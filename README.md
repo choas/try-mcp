@@ -90,6 +90,7 @@ This starts an HTTP server on `http://localhost:8003` with the following endpoin
 - `/services/{service_name}` - Get information about a specific service
 - `/health` - Health check endpoint
 - `/.well-known/agent-card.json` - A2A Agent Card
+- `/a2a` - A2A JSON-RPC endpoint (protocol 1.0)
 - `/` - Landing page with service information
 
 ## Service Architecture
@@ -346,15 +347,39 @@ Supported methods:
 
 The protocol handling lives in `mcp_protocol.py`, the tests in `tests/integration/test_mcp_v2.py`.
 
-## A2A Agent Card
+## A2A
 
-`GET /.well-known/agent-card.json` returns an [A2A](https://a2a-protocol.org/latest/specification/) Agent Card (protocol 1.0.0). The platform does not speak A2A; the card only describes it:
+### Agent Card
 
-- `supportedInterfaces`: the `/mcp` endpoint, once per MCP revision (`2026-07-28` first, then `2025-06-18`). `protocolBinding` is the MCP specification URL, a custom binding in A2A terms.
-- `skills`: one skill per tool of an active service. The skill `id` is the tool name on `/mcp` (e.g. `weather_get_weather_forecast`).
+`GET /.well-known/agent-card.json` returns an [A2A](https://a2a-protocol.org/latest/specification/) Agent Card (protocol 1.0.0). In the A2A Inspector, enter `https://try-mcp.dev` (the base URL, not `/mcp`).
+
+- `supportedInterfaces`: `/a2a` first (`JSONRPC`, `1.0`), then `/mcp` once per MCP revision (`2026-07-28`, `2025-06-18`) with the MCP specification URL as a custom binding.
+- `skills`: one skill per tool of an active service. The skill `id` is the tool name on `/mcp` (e.g. `weather_get_weather_forecast`); `tags` are the routing words, `examples` are messages that route to the skill.
 - URLs in the card come from the request. Behind a proxy, set `MCP_PUBLIC_URL` (or `server.public_url` in `config.json`), e.g. `https://try-mcp.dev`.
 
-The card is built in `a2a_card.py`, the tests are in `tests/integration/test_a2a_agent_card.py`.
+### `/a2a` endpoint
+
+A minimal, stateless A2A 1.0 server over JSON-RPC. `SendMessage` answers with a Message, never a Task:
+
+- The words of the text parts pick the skill: a skill id or tool name in the text, else the most hits on the skill's tags. Without a match, the reply lists the skills.
+- `metadata.skillId` (on the message or the request) picks a skill directly.
+- Data parts (JSON objects) are passed to the tool as arguments. Enum values named in the text fill enum arguments (e.g. `lottery` for `scenario`). If a required argument is missing, the reply says which.
+- The reply's `metadata.skillId` names the skill that ran; `metadata.isError` is set when the tool failed.
+- `A2A-Version` is optional; a header with another major version than 1 gets `-32009`.
+- `SendStreamingMessage` answers `-32004`, `GetTask`/`CancelTask`/`SubscribeToTask` `-32001`, push notification methods `-32003`, `GetExtendedAgentCard` `-32007`. `ListTasks` returns an empty list.
+
+```bash
+curl -X POST https://try-mcp.dev/a2a -H "Content-Type: application/json" -H "A2A-Version: 1.0" -d '{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "SendMessage",
+  "params": {
+    "message": {"messageId": "msg-1", "role": "ROLE_USER", "parts": [{"text": "Lucky numbers for the lottery"}]}
+  }
+}'
+```
+
+Code: `a2a_card.py` (card, routing words) and `a2a_server.py` (JSON-RPC). Tests: `tests/integration/test_a2a_agent_card.py`, `tests/integration/test_a2a_endpoint.py`.
 
 ## Server Catalog Page
 

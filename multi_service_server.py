@@ -20,6 +20,7 @@ from service_registry import ServiceRegistry
 from utils.error_formatter import ErrorFormatter, ErrorCode, ErrorHandler
 from utils.config_manager import ConfigManager
 import a2a_card
+import a2a_server
 import mcp_protocol
 
 # Load configuration
@@ -804,6 +805,15 @@ async def agent_card(request: Request):
     """A2A Agent Card that describes the platform and its MCP tools."""
     base_url = mcp_server.config.get('server', 'public_url') or str(request.base_url)
     return a2a_card.build_agent_card(base_url, mcp_server.all_services(), version="1.0.0")
+
+@app.post(a2a_card.A2A_PATH)
+async def handle_a2a(request: Request):
+    """A2A JSON-RPC endpoint (protocol 1.0): SendMessage routed to the tools."""
+    try:
+        body = await request.json()
+    except ValueError:  # invalid JSON or invalid UTF-8
+        return JSONResponse(content=a2a_server.error(None, a2a_server.PARSE_ERROR, "Parse error"))
+    return JSONResponse(content=await a2a_server.handle(body, request.headers, mcp_server.all_services()))
 
 @app.get("/api")
 async def api_info():
