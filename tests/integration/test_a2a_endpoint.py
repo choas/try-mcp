@@ -1,5 +1,7 @@
 """Tests for the A2A JSON-RPC endpoint at /a2a (protocol 1.0)."""
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -155,7 +157,6 @@ def test_other_major_version_is_rejected(client, version):
 # Other methods
 
 @pytest.mark.parametrize("method, params, code", [
-    ("SendStreamingMessage", {"message": message({"text": "weather"})}, a2a_server.UNSUPPORTED_OPERATION),
     ("GetTask", {"id": "task-1"}, a2a_server.TASK_NOT_FOUND),
     ("CancelTask", {"id": "task-1"}, a2a_server.TASK_NOT_FOUND),
     ("SubscribeToTask", {"id": "task-1"}, a2a_server.TASK_NOT_FOUND),
@@ -168,6 +169,26 @@ def test_unsupported_methods(client, method, params, code):
     response = rpc(client, method, params, request_id=7)
     assert response["error"]["code"] == code
     assert response["id"] == 7
+
+
+def test_streaming_answers_with_one_event(client):
+    body = {"jsonrpc": "2.0", "id": "s-1", "method": "SendStreamingMessage",
+            "params": {"message": message({"text": "Open a fortune cookie"}, contextId="ctx-7")}}
+    r = client.post("/a2a", json=body, headers=HEADERS)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/event-stream")
+    events = [line for line in r.text.split("\n\n") if line]
+    assert len(events) == 1 and events[0].startswith("data: ")
+    event = json.loads(events[0][len("data: "):])
+    assert event["jsonrpc"] == "2.0" and event["id"] == "s-1"
+    answer = event["result"]["message"]
+    assert answer["metadata"]["skillId"] == "fortune_get_fortune_cookie"
+    assert answer["contextId"] == "ctx-7"
+
+
+def test_streaming_error_is_plain_json(client):
+    response = rpc(client, "SendStreamingMessage", {"message": message({"text": "hi"}, role="ROLE_AGENT")})
+    assert response["error"]["code"] == a2a_server.INVALID_PARAMS
 
 
 def test_list_tasks_is_empty(client):

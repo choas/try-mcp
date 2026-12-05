@@ -96,3 +96,8 @@ def test_no_v0_fields():
     for field in ["url", "preferredTransport", "protocolVersion"]:
         assert field not in card
     assert card["skills"] == []
+
+
+def test_capabilities(client):
+    assert get_card(client)["capabilities"] == {"streaming": True, "pushNotifications": False,
+                                                "extendedAgentCard": False}

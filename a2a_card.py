@@ -119,7 +119,7 @@ def build_agent_card(base_url: str, services: Iterable[Any], version: str) -> Di
         "supportedInterfaces": _interfaces(base_url),
         "version": version,
         "capabilities": {
-            "streaming": False,
+            "streaming": True,
             "pushNotifications": False,
             "extendedAgentCard": False,
         },

@@ -6,8 +6,10 @@ A minimal, stateless A2A server in front of the platform's tools:
   parts pick the skill (see SKILL_HINTS in a2a_card.py), or metadata.skillId
   names it directly. Data parts are passed to the tool as arguments, and enum
   values found in the text fill the tool's enum arguments.
-* No tasks, no streaming, no push notifications: those methods answer with
-  the matching A2A error.
+* SendStreamingMessage gives the same answer as a stream of one event
+  (text/event-stream, the event's data is the JSON-RPC response).
+* No tasks, no push notifications: those methods answer with the matching
+  A2A error.
 
 A request without an A2A-Version header is served as 1.0; a header with
 another major version gets VersionNotSupportedError.
@@ -34,7 +36,6 @@ INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
 TASK_NOT_FOUND = -32001
 PUSH_NOTIFICATION_NOT_SUPPORTED = -32003
-UNSUPPORTED_OPERATION = -32004
 CONTENT_TYPE_NOT_SUPPORTED = -32005
 EXTENDED_AGENT_CARD_NOT_CONFIGURED = -32007
 VERSION_NOT_SUPPORTED = -32009
@@ -43,6 +44,11 @@ TASK_METHODS = {"GetTask", "CancelTask", "SubscribeToTask"}
 PUSH_METHODS = {"CreateTaskPushNotificationConfig", "GetTaskPushNotificationConfig",
                 "ListTaskPushNotificationConfigs", "DeleteTaskPushNotificationConfig"}
 OUTPUT_MODES = {"text/plain", "text/*", "*/*"}
+
+
+def is_stream(body: Any, response: Dict[str, Any]) -> bool:
+    """Whether a response goes out as a one-event SSE stream. Errors never do."""
+    return isinstance(body, dict) and body.get("method") == "SendStreamingMessage" and "result" in response
 
 
 def error(request_id: Any, code: int, message: str) -> Dict[str, Any]:
@@ -199,10 +205,8 @@ async def handle(body: Any, headers: Mapping[str, str], services: List[Any]) -> 
                      f"A2A version '{version}' is not supported. Supported: {a2a_card.A2A_VERSION}")
 
     try:
-        if method == "SendMessage":
+        if method in ("SendMessage", "SendStreamingMessage"):
             return await send_message(request_id, params, services)
-        if method == "SendStreamingMessage":
-            return error(request_id, UNSUPPORTED_OPERATION, "Streaming is not supported; use SendMessage")
         if method in TASK_METHODS:
             task_id = params.get("id") if isinstance(params, dict) else None
             return error(request_id, TASK_NOT_FOUND, f"Task not found: {task_id} (this agent keeps no tasks)")

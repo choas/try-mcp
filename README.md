@@ -366,7 +366,7 @@ A minimal, stateless A2A 1.0 server over JSON-RPC. `SendMessage` answers with a 
 - Data parts (JSON objects) are passed to the tool as arguments. Enum values named in the text fill enum arguments (e.g. `lottery` for `scenario`). If a required argument is missing, the reply says which.
 - The reply's `metadata.skillId` names the skill that ran; `metadata.isError` is set when the tool failed.
 - `A2A-Version` is optional; a header with another major version than 1 gets `-32009`.
-- `SendStreamingMessage` answers `-32004`, `GetTask`/`CancelTask`/`SubscribeToTask` `-32001`, push notification methods `-32003`, `GetExtendedAgentCard` `-32007`. `ListTasks` returns an empty list.
+- `SendStreamingMessage` gives the same answer as a stream of one event (`text/event-stream`). `GetTask`/`CancelTask`/`SubscribeToTask` `-32001`, push notification methods `-32003`, `GetExtendedAgentCard` `-32007`. `ListTasks` returns an empty list.
 
 ```bash
 curl -X POST https://try-mcp.dev/a2a -H "Content-Type: application/json" -H "A2A-Version: 1.0" -d '{
