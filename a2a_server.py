@@ -11,8 +11,10 @@ A minimal, stateless A2A server in front of the platform's tools:
 * No tasks, no push notifications: those methods answer with the matching
   A2A error.
 
-A request without an A2A-Version header is served as 1.0; a header with
-another major version gets VersionNotSupportedError.
+The A2A-Version comes from the header or, without one, from the query
+parameter of the same name. A request without a version is served as 1.0 (the
+spec reads it as 0.3, which this server does not speak); any other
+Major.Minor than 1.0 gets VersionNotSupportedError.
 
 Spec: https://a2a-protocol.org/latest/specification/
 Error codes and method names as in the reference SDK (a2aproject/a2a-python).
@@ -27,7 +29,7 @@ import a2a_card
 
 logger = logging.getLogger(__name__)
 
-VERSION_HEADER = "a2a-version"
+VERSION_PARAMETER = "A2A-Version"
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -126,11 +128,29 @@ def _reply(message: Dict[str, Any], text: str, metadata: Optional[Dict[str, Any]
     return {"message": reply}
 
 
+def requested_version(headers: Mapping[str, str], query: Mapping[str, str]) -> Optional[str]:
+    """The A2A-Version of a request: the header, else the query parameter."""
+    return headers.get(VERSION_PARAMETER) or query.get(VERSION_PARAMETER)
+
+
+def _is_supported(version: str) -> bool:
+    """Whether Major.Minor of a version matches; a patch number is ignored."""
+    return version.strip().split(".")[:2] == a2a_card.A2A_VERSION.split(".")
+
+
 def _check_message(params: Any) -> Optional[str]:
     """Why a SendMessage request is invalid, or None."""
     if not isinstance(params, dict) or not isinstance(params.get("message"), dict):
         return "params.message is required"
     message = params["message"]
+    for name, value in (("message.metadata", message.get("metadata")),
+                        ("params.metadata", params.get("metadata")),
+                        ("params.configuration", params.get("configuration"))):
+        if value is not None and not isinstance(value, dict):
+            return f"{name} must be an object"
+    modes = (params.get("configuration") or {}).get("acceptedOutputModes")
+    if modes is not None and not (isinstance(modes, list) and all(isinstance(m, str) for m in modes)):
+        return "configuration.acceptedOutputModes must be a list of strings"
     if not isinstance(message.get("messageId"), str) or not message["messageId"]:
         return "message.messageId is required"
     if message.get("role") != "ROLE_USER":
@@ -189,8 +209,8 @@ async def send_message(request_id: Any, params: Any, services: List[Any]) -> Dic
     return _result(request_id, _reply(message, answer, metadata))
 
 
-async def handle(body: Any, headers: Mapping[str, str], services: List[Any]) -> Dict[str, Any]:
-    """Answer one A2A JSON-RPC request."""
+async def handle(body: Any, version: Optional[str], services: List[Any]) -> Dict[str, Any]:
+    """Answer one A2A JSON-RPC request; version is its A2A-Version, if it has one."""
     if not isinstance(body, dict) or body.get("jsonrpc") != "2.0" or not isinstance(body.get("method"), str):
         request_id = body.get("id") if isinstance(body, dict) else None
         return error(request_id, INVALID_REQUEST, "Invalid JSON-RPC 2.0 request")
@@ -199,8 +219,7 @@ async def handle(body: Any, headers: Mapping[str, str], services: List[Any]) -> 
     method = body["method"]
     params = body.get("params", {})
 
-    version = headers.get(VERSION_HEADER)
-    if version and version.split(".")[0] != a2a_card.A2A_VERSION.split(".")[0]:
+    if version and not _is_supported(version):
         return error(request_id, VERSION_NOT_SUPPORTED,
                      f"A2A version '{version}' is not supported. Supported: {a2a_card.A2A_VERSION}")
 
@@ -219,4 +238,4 @@ async def handle(body: Any, headers: Mapping[str, str], services: List[Any]) -> 
         return error(request_id, METHOD_NOT_FOUND, f"Method not found: {method}")
     except Exception as e:
         logger.error(f"A2A - {method} failed: {e}", exc_info=True)
-        return error(request_id, INTERNAL_ERROR, str(e))
+        return error(request_id, INTERNAL_ERROR, "Internal error")

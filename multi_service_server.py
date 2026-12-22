@@ -813,7 +813,8 @@ async def handle_a2a(request: Request):
         body = await request.json()
     except ValueError:  # invalid JSON or invalid UTF-8
         return JSONResponse(content=a2a_server.error(None, a2a_server.PARSE_ERROR, "Parse error"))
-    response = await a2a_server.handle(body, request.headers, mcp_server.all_services())
+    version = a2a_server.requested_version(request.headers, request.query_params)
+    response = await a2a_server.handle(body, version, mcp_server.all_services())
     if a2a_server.is_stream(body, response):
         return StreamingResponse(iter([f"data: {json.dumps(response)}\n\n"]), media_type="text/event-stream")
     return JSONResponse(content=response)

@@ -133,6 +133,13 @@ def test_arguments_from_text():
     ({"message": message({"raw": "aGk=", "mediaType": "image/png"})}, a2a_server.CONTENT_TYPE_NOT_SUPPORTED),
     ({"message": message({"text": "weather"}), "configuration": {"acceptedOutputModes": ["image/png"]}},
      a2a_server.CONTENT_TYPE_NOT_SUPPORTED),
+    ({"message": message({"text": "weather"}, metadata="x")}, a2a_server.INVALID_PARAMS),
+    ({"message": message({"text": "weather"}), "metadata": ["x"]}, a2a_server.INVALID_PARAMS),
+    ({"message": message({"text": "weather"}), "configuration": "x"}, a2a_server.INVALID_PARAMS),
+    ({"message": message({"text": "weather"}), "configuration": {"acceptedOutputModes": "text/plain"}},
+     a2a_server.INVALID_PARAMS),
+    ({"message": message({"text": "weather"}), "configuration": {"acceptedOutputModes": [{}]}},
+     a2a_server.INVALID_PARAMS),
 ])
 def test_invalid_send_message(client, params, code):
     assert rpc(client, "SendMessage", params)["error"]["code"] == code
@@ -148,10 +155,29 @@ def test_version_header_is_optional(client):
     reply(send(client, {"text": "weather"}, headers={}))
 
 
-@pytest.mark.parametrize("version", ["0.3", "2.0"])
-def test_other_major_version_is_rejected(client, version):
+@pytest.mark.parametrize("version", ["1.0", "1.0.1"])
+def test_supported_version(client, version):
+    reply(send(client, {"text": "weather"}, headers={"A2A-Version": version}))
+
+
+@pytest.mark.parametrize("version", ["0.3", "1", "1.7", "2.0", "x"])
+def test_other_version_is_rejected(client, version):
     response = send(client, {"text": "weather"}, headers={"A2A-Version": version})
     assert response["error"]["code"] == a2a_server.VERSION_NOT_SUPPORTED
+
+
+@pytest.mark.parametrize("query, headers, supported", [
+    ("1.0", {}, True),
+    ("0.3", {}, False),
+    ("0.3", {"A2A-Version": "1.0"}, True),
+])
+def test_version_as_query_parameter(client, query, headers, supported):
+    body = {"jsonrpc": "2.0", "id": 1, "method": "SendMessage", "params": {"message": message({"text": "weather"})}}
+    response = client.post("/a2a", params={"A2A-Version": query}, json=body, headers=headers).json()
+    if supported:
+        reply(response)
+    else:
+        assert response["error"]["code"] == a2a_server.VERSION_NOT_SUPPORTED
 
 
 # Other methods
@@ -189,6 +215,14 @@ def test_streaming_answers_with_one_event(client):
 def test_streaming_error_is_plain_json(client):
     response = rpc(client, "SendStreamingMessage", {"message": message({"text": "hi"}, role="ROLE_AGENT")})
     assert response["error"]["code"] == a2a_server.INVALID_PARAMS
+
+
+def test_internal_error_hides_details(client, monkeypatch):
+    async def fail(*args):
+        raise RuntimeError("secret detail")
+    monkeypatch.setattr(a2a_server, "send_message", fail)
+    response = send(client, {"text": "weather"})
+    assert response["error"] == {"code": a2a_server.INTERNAL_ERROR, "message": "Internal error"}
 
 
 def test_list_tasks_is_empty(client):
