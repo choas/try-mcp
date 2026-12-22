@@ -81,7 +81,10 @@ class ConfigManager:
         
         if os.getenv('MCP_LOG_LEVEL'):
             self._config['server']['log_level'] = os.getenv('MCP_LOG_LEVEL').lower()
-        
+
+        if os.getenv('MCP_PUBLIC_URL'):
+            self._config['server']['public_url'] = os.getenv('MCP_PUBLIC_URL')
+
         # Service configuration
         if os.getenv('MCP_ENABLED_SERVICES'):
             self._config['services']['enabled_services'] = os.getenv('MCP_ENABLED_SERVICES').split(',')
